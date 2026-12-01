@@ -66,6 +66,8 @@ async def lifespan(app):
 
 app = FastAPI(title='SmartEye API', version='1.0.0', lifespan=lifespan)
 app.include_router(map_router)
+from .weather import router as weather_router
+app.include_router(weather_router)
 app.include_router(demo_router)
 from .calendar_forecast import router as calendar_router
 app.include_router(calendar_router)
@@ -97,9 +99,19 @@ async def guard(request, call_next):
     if request.method not in ('GET','HEAD','OPTIONS'):
         origin = request.headers.get('origin')
         allowed = {str(request.base_url).rstrip('/'),os.getenv('APP_BASE_URL','http://localhost:5173')}
-        if not PRODUCTION:
+        # A local checkout may be run with APP_ENV=production for deployment parity.
+        # Still accept the local Vite origins when the API itself is bound to loopback.
+        loopback_hosts = {'localhost','127.0.0.1','::1'}
+        local_origin = (urlparse(origin or '').hostname or '').lower() in loopback_hosts
+        local_api = ((urlparse(str(request.base_url)).hostname or '').lower() in loopback_hosts
+                     or (urlparse(os.getenv('APP_BASE_URL','')).hostname or '').lower() in loopback_hosts)
+        if not PRODUCTION or local_api or local_origin:
             allowed |= {'http://127.0.0.1:5173','http://localhost:5173','http://127.0.0.1:8000','http://localhost:8000'}
-        if origin and origin.rstrip('/') not in allowed:
+        # Vite chooses the next free port when another dev server is running.
+        # Permit loopback frontend ports only in local development.
+        local_development = (not PRODUCTION and local_api and local_origin
+                             and urlparse(origin or '').scheme in ('http', 'https'))
+        if origin and origin.rstrip('/') not in allowed and not local_development:
             return JSONResponse({'detail':'Nguồn yêu cầu không được phép.'},status_code=403)
     path=request.url.path
     auth_attempt=path.startswith('/api/auth/') and path!='/api/auth/logout' and request.method=='POST'

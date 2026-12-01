@@ -5,6 +5,7 @@ import {Empty,Notice,Spinner} from './components';
 import {useRemote} from './business';
 import {TrafficMap} from './TrafficMap';
 import CameraAnalysis from './CameraAnalysis';
+import RouteWeather from './RouteWeather';
 import CameraDetectionOverlay from './CameraDetectionOverlay';
 import {useCameraAnalysis,type CameraAnalysisData} from './cameraAnalysisData';
 import {type TrafficCamera,type User} from './types';
@@ -41,6 +42,7 @@ export default function CameraPage({user,tileUrl}:{
       <label className="field">Tuyến đường<select value={road} onChange={event=>{setRoad(event.target.value);setChosen('');}}><option value="">Tất cả tuyến đường</option>{roads.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
       <label className="field">Vị trí camera<select value={selected?.id||''} disabled={!filtered.length} onChange={event=>setChosen(event.target.value)}>{!filtered.length&&<option value="">Chưa có camera</option>}{filtered.map(camera=><option key={camera.id} value={camera.id}>{camera.location_name}</option>)}</select></label>
     </section>
+    {selected?.position&&<RouteWeather lat={selected.position[0]} lng={selected.position[1]} name={selected.location_name} departure="" title="Thời tiết khu vực camera"/>}
     {error&&<Notice kind="error">{error}<button className="text-button" onClick={reload}>Thử tải lại</button></Notice>}
     <button type="button" className="text-button camera-map-toggle" aria-expanded={showMap} onClick={()=>setShowMap(value=>!value)}><MapPin size={16}/>{showMap?'Ẩn bản đồ camera':'Xem bản đồ camera'}</button>
     {loading&&!data.generated_at?<div className="workflow-loading"><Spinner/>Đang tải danh sách camera…</div>:<>

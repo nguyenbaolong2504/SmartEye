@@ -118,8 +118,16 @@ def setup(ids=None,refresh=False,rush_hour=False,regions=False):
     # Prefer stable overhead footage for detection; the exact real road remains unverified.
     overhead=[source for source in manifest if source.get('viewpoint')=='overhead']
     if overhead:manifest=overhead
+    wanted=list(ids) if ids else [1,2,3,4]
+    if scenario_id and scenario_id not in wanted:wanted.append(scenario_id)
+    for ident,_ in extra:
+        if ident not in wanted:wanted.append(ident)
+    slots={ident:slot for slot,(ident,_) in enumerate(extra,6)}
+    if scenario_id:slots[scenario_id]=5
+    selected_slots={slots.get(ident,ident) for ident in wanted}
     assets=[]
     for source in manifest:
+        if source.get('camera_slot') not in selected_slots:continue
         if source.get('scenario') and not rush_hour:continue
         print(f'Chuẩn bị video {source["title"]}',flush=True)
         if source.get('detector_model')=='yolo11s':

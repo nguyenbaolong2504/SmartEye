@@ -11,6 +11,7 @@ type Props={places:Place[];segments:Segment[];routes:Route[];selected:string;onS
 const textNode=(text:string)=>{const element=document.createElement('span');element.textContent=text;return element;};
 export function TrafficMap({segments,routes,selected,onSelect,browserKey,provider,origin,destination,picking,onPick,tileUrl,cameraMarkers,selectedCameraId,onCameraSelect}:Props){
   const host=useRef<HTMLDivElement>(null);const map=useRef<L.Map|null>(null);const drawings=useRef<L.LayerGroup|null>(null);
+  const tomtomFlow=useRef<L.TileLayer|null>(null);
   const callbacks=useRef({picking,onPick,onSelect,onCameraSelect});callbacks.current={picking,onPick,onSelect,onCameraSelect};
   const [expanded,setExpanded]=useState(false);const [tilesFailed,setTilesFailed]=useState(false);const [trafficVisible,setTrafficVisible]=useState(true);
   const google=provider==='google'&&!!browserKey;const fitted=useRef('');
@@ -22,12 +23,18 @@ export function TrafficMap({segments,routes,selected,onSelect,browserKey,provide
     L.control.zoom({position:'bottomright',zoomInTitle:'Phóng to',zoomOutTitle:'Thu nhỏ'}).addTo(instance);
     instance.getContainer().querySelector('.leaflet-control-zoom-in')?.setAttribute('aria-label','Phóng to');instance.getContainer().querySelector('.leaflet-control-zoom-out')?.setAttribute('aria-label','Thu nhỏ');
     L.control.scale({position:'bottomleft',imperial:false}).addTo(instance);
-    const tiles=L.tileLayer(tileUrl||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'}).addTo(instance);
+    const isTomTom=tileUrl?.startsWith('/api/map/tomtom/');
+    const tiles=L.tileLayer(tileUrl||'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:isTomTom?'&copy; TomTom':'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'}).addTo(instance);
     tiles.on('tileerror',()=>setTilesFailed(true));tiles.on('tileload',()=>setTilesFailed(false));
+    if(tileUrl?.startsWith('/api/map/tomtom/')){
+      tomtomFlow.current=L.tileLayer('/api/map/tomtom/flow/{z}/{x}/{y}.png',{maxZoom:19,opacity:.78,attribution:'&copy; TomTom'});
+      if(!cameraMode&&trafficVisible)tomtomFlow.current.addTo(instance);
+    }
     instance.on('click',(event:L.LeafletMouseEvent)=>{if(callbacks.current.picking)callbacks.current.onPick?.([event.latlng.lat,event.latlng.lng]);});
     const resize=new ResizeObserver(()=>instance.invalidateSize());resize.observe(host.current);
-    return()=>{resize.disconnect();instance.remove();map.current=null;drawings.current=null;fitted.current='';};
+    return()=>{resize.disconnect();instance.remove();map.current=null;drawings.current=null;tomtomFlow.current=null;fitted.current='';};
   },[google,tileUrl,cameraMode]);
+  useEffect(()=>{const instance=map.current,flow=tomtomFlow.current;if(!instance||!flow)return;if(!cameraMode&&trafficVisible){if(!instance.hasLayer(flow))flow.addTo(instance);}else if(instance.hasLayer(flow))instance.removeLayer(flow);},[trafficVisible,cameraMode,tileUrl]);
   useEffect(()=>{
     const instance=map.current,layer=drawings.current;if(!instance||!layer)return;
     layer.clearLayers();
@@ -74,7 +81,7 @@ export function TrafficMap({segments,routes,selected,onSelect,browserKey,provide
   function reset(){const active=routes.find(route=>route.id===selected);if(cameraMarkers?.length)map.current?.fitBounds(L.latLngBounds(cameraMarkers.map(camera=>camera.position)),{padding:[48,60],maxZoom:15});else if(active?.geometry.length)map.current?.fitBounds(L.latLngBounds(active.geometry),{padding:[50,60]});else map.current?.setView([21.033,105.827],14);}
   return <div className={`map-panel street-map-panel ${expanded?'map-expanded':''}`}>
     {google?<GoogleStreetMap browserKey={browserKey} routes={routes} selected={selected} onSelect={onSelect} origin={origin} destination={destination} picking={picking} onPick={onPick}/>:<div ref={host} className="street-map" role="region" aria-label={cameraMode?'Bản đồ camera giao thông':'Bản đồ đường phố OpenStreetMap'}/>}
-    <div className="street-map-toolbar"><span className="map-label"><span className="live-dot"/>{google?'Google Maps':cameraMode?'OpenStreetMap':'OpenStreetMap · Hà Nội'}</span><div>
+    <div className="street-map-toolbar"><span className="map-label"><span className="live-dot"/>{google?'Google Maps':tileUrl?.startsWith('/api/map/tomtom/')?'TomTom · Luồng giao thông trực tiếp':cameraMode?'OpenStreetMap':'OpenStreetMap · Hà Nội'}</span><div>
       {!google&&<>{!cameraMode&&<button type="button" className={trafficVisible?'active':''} aria-label="Ẩn hoặc hiện quan sát giao thông" aria-pressed={trafficVisible} onClick={()=>setTrafficVisible(v=>!v)}><Layers size={16}/><span>Giao thông</span></button>}<button type="button" aria-label={cameraMode?'Xem toàn bộ camera':'Xem toàn bộ hành trình'} onClick={reset}><LocateFixed size={17}/></button></>}
       <button type="button" aria-label={expanded?'Thu gọn bản đồ':'Mở rộng bản đồ'} onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize size={17}/>:<Expand size={17}/>}</button>
     </div></div>

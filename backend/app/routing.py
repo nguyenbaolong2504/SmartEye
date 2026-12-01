@@ -262,7 +262,9 @@ async def google_routes(db, req):
     return routes
 
 async def search_routes(db, req):
-    if req.provider=='auto' and os.getenv('GOOGLE_ROUTES_API_KEY') and os.getenv('GOOGLE_MAPS_BROWSER_KEY'):
+    if req.provider=='auto' and os.getenv('TOMTOM_API_KEY','').strip():
+        req=req.model_copy(update={'traffic_mode':'observed'})
+    elif req.provider=='auto' and os.getenv('GOOGLE_ROUTES_API_KEY') and os.getenv('GOOGLE_MAPS_BROWSER_KEY'):
         req=req.model_copy(update={'provider':'google','traffic_mode':'observed'})
     if req.provider=='google':req=req.model_copy(update={'traffic_mode':'observed'})
     if req.provider=='auto':
@@ -293,8 +295,12 @@ async def search_routes(db, req):
     if optimization['scope']=='osm_network':
         notice='© OpenStreetMap contributors. Tuyến bám đường OSM trong vùng tải; ghim được nối vào đường phù hợp gần nhất (tối đa 200 m). Đoạn từ cửa nhà tới điểm nối chưa được xác minh và không tính vào ETA. Tôn trọng chiều đường, quyền phương tiện, giới hạn rộng đã gắn thẻ và hạn chế rẽ qua nút; đường có hạn chế điều kiện/phức tạp chưa xử lý được loại thận trọng. Dữ liệu có thể thiếu hoặc thay đổi; kiểm tra biển báo thực tế.'
     if req.provider=='auto':
-        notice='© OpenStreetMap contributors · OSRM. Cho ô tô: chọn theo thời gian và khoảng cách trong các tuyến nguồn cung cấp. ETA tham chiếu, không phải giao thông trực tiếp. Khoảng nối ghim tới đường chưa tính vào ETA; kiểm tra lối vào và biển báo thực tế.' if req.mode=='DRIVE' else notice
-        if req.mode=='TWO_WHEELER':
+        if os.getenv('TOMTOM_API_KEY','').strip():
+            notice='© TomTom. SmartEye xếp hạng các phương án nhanh, cân bằng và ngắn theo ưu tiên thời gian, khoảng cách và dữ liệu mật độ có sẵn; đề xuất là phương án tốt nhất trong tập TomTom trả về, không bảo đảm tối ưu toàn bộ mọi đường. ETA có xét dữ liệu giao thông TomTom.'
+            if req.mode=='TWO_WHEELER':notice+=' Đã yêu cầu tránh cao tốc; hãy kiểm tra lộ trình và biển báo thực tế.'
+        elif req.mode=='DRIVE':
+            notice='© OpenStreetMap contributors · OSRM. Cho ô tô: chọn theo thời gian và khoảng cách trong các tuyến nguồn cung cấp. ETA tham chiếu, không phải giao thông trực tiếp. Khoảng nối ghim tới đường chưa tính vào ETA; kiểm tra lối vào và biển báo thực tế.'
+        if req.mode=='TWO_WHEELER' and not os.getenv('TOMTOM_API_KEY','').strip():
             notice='© OpenStreetMap contributors · Valhalla. Tuyến dành cho xe máy, tránh cao tốc theo dữ liệu bản đồ. Thời gian là ước tính; kiểm tra lối vào và biển báo thực tế. Khoảng nối ghim tới đường chưa tính vào thời gian đi.'
         reason=f'Tuyến đề xuất dài {best["distance_km"]} km, thời gian ước tính {round(best["duration_seconds"]/60)} phút, phù hợp ưu tiên của bạn.'
     if req.traffic_mode=='demo':

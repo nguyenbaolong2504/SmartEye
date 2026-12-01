@@ -7,6 +7,7 @@ import math
 import os
 import threading
 import time
+from urllib.parse import quote
 from collections import OrderedDict
 from pathlib import Path
 from typing import Literal
@@ -25,12 +26,54 @@ ATTRIBUTION = '© OpenStreetMap contributors · ODbL'
 
 
 def settings():
+    tomtom = bool(os.getenv('TOMTOM_API_KEY', '').strip())
     return {
-        'osm_available': os.getenv('OSM_ENABLED', 'true').lower() == 'true',
-        'osm_tile_url': os.getenv('OSM_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+        'osm_available': not tomtom and os.getenv('OSM_ENABLED', 'true').lower() == 'true',
+        'osm_tile_url': '/api/map/tomtom/tiles/{z}/{x}/{y}.png' if tomtom else os.getenv('OSM_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         'osm_attribution': ATTRIBUTION,
-        'address_search_available': bool(os.getenv('PHOTON_URL', 'https://photon.komoot.io').strip()),
+        'address_search_available': tomtom or bool(os.getenv('PHOTON_URL', 'https://photon.komoot.io').strip()),
+        'tomtom_available': tomtom,
     }
+
+
+@router.get('/tomtom/tiles/{z}/{x}/{y}.png')
+async def tomtom_map_tile(z: int, x: int, y: int):
+    """Proxy raster map tiles so the TomTom key remains on the backend."""
+    key = os.getenv('TOMTOM_API_KEY', '').strip()
+    if not key:
+        raise HTTPException(404, 'TomTom chưa được cấu hình.')
+    if not 0 <= z <= 19 or not 0 <= x < 2**z or not 0 <= y < 2**z:
+        raise HTTPException(422, 'Ô bản đồ không hợp lệ.')
+    url=f'https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png'
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10,connect=3),follow_redirects=False) as client:
+            response=await client.get(url,params={'key':key,'tileSize':256,'view':'Unified'})
+        if response.status_code != 200:
+            raise HTTPException(502, 'TomTom chưa trả được ô bản đồ. Hãy kiểm tra quyền Map Display API của khóa.')
+        from fastapi.responses import Response
+        return Response(response.content, media_type='image/png', headers={'Cache-Control':'public, max-age=300'})
+    except httpx.HTTPError:
+        raise HTTPException(502, 'Không kết nối được bản đồ TomTom.') from None
+
+
+@router.get('/tomtom/flow/{z}/{x}/{y}.png')
+async def tomtom_traffic_tile(z: int, x: int, y: int):
+    """Proxy TomTom's live relative traffic flow tiles."""
+    key = os.getenv('TOMTOM_API_KEY', '').strip()
+    if not key:
+        raise HTTPException(404, 'TomTom chưa được cấu hình.')
+    if not 0 <= z <= 19 or not 0 <= x < 2**z or not 0 <= y < 2**z:
+        raise HTTPException(422, 'Ô bản đồ không hợp lệ.')
+    url=f'https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png'
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10,connect=3),follow_redirects=False) as client:
+            response=await client.get(url,params={'key':key,'tileSize':256,'thickness':10})
+        if response.status_code != 200:
+            raise HTTPException(502, 'TomTom chưa trả được dữ liệu luồng giao thông. Hãy kiểm tra quyền Traffic API của khóa.')
+        from fastapi.responses import Response
+        return Response(response.content, media_type='image/png', headers={'Cache-Control':'public, max-age=60'})
+    except httpx.HTTPError:
+        raise HTTPException(502, 'Không kết nối được luồng giao thông TomTom.') from None
 
 
 async def fetch_json(url, *, params=None, data=None, service='photon'):
@@ -79,22 +122,34 @@ def _address(feature, scope='hanoi'):
     name=', '.join(parts)[:240] or f'{lat:.6f}, {lng:.6f}'
     return {'id':f"{prop.get('osm_type','')}{prop.get('osm_id','')}-{lat}-{lng}", 'name':name,
             'lat':lat,'lng':lng,'accuracy':'house' if prop.get('housenumber') else 'street' if prop.get('street') or prop.get('osm_key')=='highway' else 'place',
-            'source':'photon'}
+            'source':'tomtom' if os.getenv('TOMTOM_API_KEY','').strip() else 'photon'}
 
 
 @router.get('/places')
 async def find_places(q: str=Query(min_length=3,max_length=240),scope:Literal['hanoi','vn']='hanoi',user=Depends(optional_user)):
     check_permission(user,'forecast.view' if scope=='vn' else 'routes.search')
+    tomtom_key=os.getenv('TOMTOM_API_KEY','').strip()
     base=os.getenv('PHOTON_URL','https://photon.komoot.io').strip().rstrip('/')
-    if not settings()['osm_available'] or not base:
+    if not tomtom_key and (not settings()['osm_available'] or not base):
         raise HTTPException(503,'Tìm địa chỉ chưa được bật. Bạn có thể chọn vị trí trên bản đồ.')
     if len(q.strip())<3: raise HTTPException(422,'Nhập ít nhất 3 ký tự địa chỉ.')
     key=(scope,q.strip().casefold())
     with _lock:
         cached=_cache.get(key)
         if cached and cached[0]>time.monotonic(): return cached[1]
-    filters={'countrycode':'VN','bbox':'102,8,111,24'} if scope=='vn' else {'bbox':'105.2,20.5,106.2,21.5','lat':21.03,'lon':105.82}
-    output=await fetch_json(base+'/api/',params={'q':q.strip(),'limit':7,**filters})
+    if tomtom_key:
+        params={'key':tomtom_key,'limit':7,'countrySet':'VN','language':'vi-VN'}
+        if scope=='hanoi':params.update({'lat':21.03,'lon':105.82,'radius':50000})
+        output=await fetch_json('https://api.tomtom.com/search/2/geocode/'+quote(q.strip(),safe='')+'.json',params=params,service='tomtom-search')
+        features=[{'geometry':{'coordinates':[item['position']['lon'],item['position']['lat']]},'properties':{
+            'name':item.get('address',{}).get('freeformAddress') or item.get('poi',{}).get('name') or q.strip(),
+            'countrycode':item.get('address',{}).get('countryCode'),'street':item.get('address',{}).get('streetName'),
+            'housenumber':item.get('address',{}).get('streetNumber'),'city':item.get('address',{}).get('municipality'),
+            'district':item.get('address',{}).get('municipalitySubdivision'),'osm_id':item.get('id','')}} for item in output.get('results',[]) if item.get('position')]
+        output={'features':features}
+    else:
+        filters={'countrycode':'VN','bbox':'102,8,111,24'} if scope=='vn' else {'bbox':'105.2,20.5,106.2,21.5','lat':21.03,'lon':105.82}
+        output=await fetch_json(base+'/api/',params={'q':q.strip(),'limit':7,**filters})
     if not isinstance(output,dict) or not isinstance(output.get('features'),list):
         raise HTTPException(502,'Nguồn địa chỉ trả dữ liệu không hợp lệ.')
     rows=[];seen=set()
@@ -104,7 +159,7 @@ async def find_places(q: str=Query(min_length=3,max_length=240),scope:Literal['h
             if row and row['id'] not in seen: rows.append(row);seen.add(row['id'])
     except (ValueError,TypeError,AttributeError):
         raise HTTPException(502,'Nguồn địa chỉ trả dữ liệu không hợp lệ.') from None
-    result={'places':rows[:7],'attribution':ATTRIBUTION,'notice':'Chọn kết quả rồi kiểm tra ghim. Dữ liệu có thể thiếu số nhà/ngõ; ghim trên bản đồ xác định vị trí mong muốn.'}
+    result={'places':rows[:7],'attribution':'TomTom' if tomtom_key else ATTRIBUTION,'notice':'Chọn kết quả rồi kiểm tra ghim. Dữ liệu có thể thiếu số nhà/ngõ; ghim trên bản đồ xác định vị trí mong muốn.'}
     with _lock:
         _cache[key]=(time.monotonic()+300,result)
         _cache.move_to_end(key)

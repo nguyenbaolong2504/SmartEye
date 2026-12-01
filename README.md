@@ -94,3 +94,20 @@ Nguồn OSRM mặc định hỗ trợ ô tô. Xe máy dùng Valhalla motorcycle,
 Thêm `--rush-hour` vào lệnh chuẩn bị video để có **Ngã Tư Sở · Tình huống 17:00**. Trang tách số xe cộng dồn bằng ByteTrack và số xe đang xuất hiện; có nút xem đoạn đông xe nhất và dự báo cho 17:15/17:30. Đây là tình huống minh họa, chưa xác minh video quay tại Ngã Tư Sở hoặc lúc 17:00.
 
 `src/`: frontend · `backend/app/`: API/PyMongo/mô hình · `backend/tests/`: Pytest · `tests/e2e/`: Playwright · `scripts/`: khởi tạo và dữ liệu mẫu · `deploy/`: Nginx/Mongo init.
+
+
+## Video người dùng bổ sung
+
+Năm video đã nén để phát nằm trong `database/user-videos/`; tên file gốc và SHA-256 nằm trong `manifest.json`. Bản gốc độ phân giải cao không đi kèm. Đây là video minh họa, không xác nhận địa điểm quay theo tên camera.
+
+Sau khi cấu hình `.env`, cài dependencies và chạy MongoDB, chuẩn bị dữ liệu bằng:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/init_db.py --demo-accounts
+.\.venv\Scripts\python.exe scripts/download_model.py
+.\.venv\Scripts\python.exe scripts/prepare_demo.py --days 365
+.\.venv\Scripts\python.exe scripts/setup_camera_videos.py --rush-hour --regions
+.\.venv\Scripts\python.exe scripts/import_user_camera_videos.py
+```
+
+Script cuối thay video camera 1, 2, 3, 4 và 7, chạy lại nhận diện. Dữ liệu mẫu trong `database/mongodb` và lịch sử sinh bởi script không chứa phiên đăng nhập hay dữ liệu tài khoản riêng trên máy. Không có khóa API trong repo; mỗi máy cần tự cấu hình `.env`.
