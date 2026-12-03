@@ -111,3 +111,17 @@ Sau khi cấu hình `.env`, cài dependencies và chạy MongoDB, chuẩn bị d
 ```
 
 Script cuối thay video camera 1, 2, 3, 4 và 7, chạy lại nhận diện. Dữ liệu mẫu trong `database/mongodb` và lịch sử sinh bởi script không chứa phiên đăng nhập hay dữ liệu tài khoản riêng trên máy. Không có khóa API trong repo; mỗi máy cần tự cấu hình `.env`.
+
+
+## Dự báo đa mốc và báo cáo nhanh
+
+Trong Tìm tuyến đường, mở khối Dự báo theo đoạn đường. Chọn tối đa 10 đoạn đã cấu hình hoặc dùng các đoạn khớp với hành trình, chọn chiều, rồi chọn Hiện tại / +15p / +30p / +60p. Các đoạn TomTom ngoài mạng theo dõi không được gán dự báo AI giả. Màu xám là thiếu dữ liệu; xanh/vàng/đỏ là mức cảnh báo.
+
+- POST /api/forecast/route: body gồm segment_ids (danh sách ID), horizon (0/15/30/60), direction (forward/reverse), data_mode (observed/demo). Trả segments với geometry, state, base_state, base_probabilities, warning_score, adjustments, reasons, weather và incidents.
+- POST /api/incidents: payload báo cáo nhanh gồm segment_id, lat, lng, incident_type (accident/flood/roadwork), direction. Cần đăng nhập và quyền reports.add. Payload phản ánh đầy đủ cũ vẫn được hỗ trợ.
+- GET /api/incidents/active?segment_id=1: báo cáo cộng đồng đang hiệu lực, không trả tài khoản người báo. TTL MongoDB xóa sau 45 phút; truy vấn lọc expires_at ngay lập tức dù TTL chưa chạy. Không thay thế quy trình kiểm duyệt phản ánh cũ.
+- OPENWEATHER_API_KEY cấu hình trong .env phía server. Khởi động lại backend sau khi thay khóa. API current weather chính thức: https://openweathermap.org/current . Cache 10 phút, timeout 3 giây, không có khóa/lỗi mạng/dữ liệu cũ thì known=false và không cộng điểm thời tiết. Open-Meteo ở các màn hình cũ vẫn giữ nguyên.
+
+Không thay kích thước vector của mô hình đã huấn luyện: đặc trưng mưa, độ ẩm, thời tiết xấu và cờ known được tách riêng; mưa và thời tiết xấu điều chỉnh cảnh báo sau suy luận. Điểm nền từ P(JAM)+0.5*P(SLOW), hoặc quy ước nhãn FREE=0.1/SLOW=0.5/JAM=0.85 nếu không có phân phối. Cộng tối đa 0.15 điểm thời tiết và 0.3 điểm báo cáo (0.1 mỗi loại khác nhau). Các ngưỡng 0.35 và 0.7 là quy tắc sản phẩm, không phải xác suất đã hiệu chuẩn. Khi thiếu dự báo nền, vẫn giữ UNKNOWN dù có báo cáo. Thời tiết hiện tại và sự cố hiện tại chỉ là tín hiệu cho dự báo gần, không khẳng định còn tồn tại ở tương lai.
+
+Bản observed chỉ dùng mô hình/quan trắc đạt chính sách chất lượng cũ. Bản demo dùng XGBoost và lịch sử tổng hợp; không coi là kiểm chứng thực tế. Lý do là giải thích nguồn dữ liệu và quy tắc, chưa phải SHAP hoặc suy luận nhân quả.

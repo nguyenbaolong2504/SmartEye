@@ -214,7 +214,7 @@ def condition_congestion_signal(conditions):
     return max(weather_risk,road_risk)
 
 
-def fuse_probabilities(model_probability,history,sample,config,conditions=None):
+def fuse_probabilities(model_probability,history,sample,config,conditions=None,horizon=15):
     """Make one actionable JAM/FREE forecast from the available evidence.
 
     The current clip, 30-day matching-time history, XGBoost output and confirmed
@@ -232,11 +232,19 @@ def fuse_probabilities(model_probability,history,sample,config,conditions=None):
     if sum(value>=.6 for value in (model_risk,history_risk,video_risk,condition_risk))>=2:risk+=.08
     # Keep the demonstrator's published range realistic: a short camera clip
     # should not claim mathematical certainty, even in a severe queue.
+    # Near-term persistence is an explicit heuristic, not calibrated probability.
+    queue_floor=0.
+    if sample.get('persistent_queue') and sample.get('queue_observation_seconds',0)>=8 and sample.get('queue_support',0)>=.6:
+        queue_floor=.9*stopped*{15:1.,30:.8,60:.6}.get(horizon,0.)
+    before_queue=risk
+    risk=max(risk,queue_floor)
     risk=max(.08,min(.92,risk))
     state='JAM' if risk>=.5 else 'FREE'
     probability=risk if state=='JAM' else 1-risk
     result=np.asarray([1-risk,0.,risk])
-    decision={'state':state,'probability':float(probability),'threshold':HIGH_CONFIDENCE,'eligible':True,
+    decision={'state':state,'probability':float(probability),'threshold':HIGH_CONFIDENCE,'eligible':sample.get('video_assessment',{}).get('quality')!='low',
+              'quality':sample.get('video_assessment',{}).get('quality','unknown'),
+              'queue_adjustment':{'floor':queue_floor,'applied':queue_floor>before_queue,'support':sample.get('queue_support',0),'seconds':sample.get('queue_observation_seconds',0),'horizon':horizon},
               'video_pressure':float(pressure),'weights':{'model':.32,'monthly_history':.28,'current_video':.27,'conditions':.13},
               'evidence':{'model_jam':model_risk,'monthly_jam':history_risk,'video_congestion':video_risk,
                           'stopped_share':stopped if sample.get('motion_known') else None,'conditions':condition_risk}}
@@ -288,7 +296,7 @@ def predict_samples(database,segment_id,samples,config,issue=None,conditions=Non
         p=probabilities(models[(horizon,target)].predict_proba(x),info['temperature'])
         for row,values,sample in zip(predictions,p,samples):
             if target=='congestion':
-                values,decision=fuse_probabilities(values,evidence[horizon],sample,config,conditions)
+                values,decision=fuse_probabilities(values,evidence[horizon],sample,config,conditions,horizon)
             distribution={name:round(float(value),6) for name,value in zip(CLASSES[target],values)}
             label=CLASSES[target][int(values.argmax())]
             if target=='density':row.update(label=label,probabilities=distribution)

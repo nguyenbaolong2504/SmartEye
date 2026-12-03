@@ -68,6 +68,8 @@ app = FastAPI(title='SmartEye API', version='1.0.0', lifespan=lifespan)
 app.include_router(map_router)
 from .weather import router as weather_router
 app.include_router(weather_router)
+from .route_forecast import router as route_forecast_router
+app.include_router(route_forecast_router)
 app.include_router(demo_router)
 from .calendar_forecast import router as calendar_router
 app.include_router(calendar_router)

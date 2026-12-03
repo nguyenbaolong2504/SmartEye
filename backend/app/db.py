@@ -55,6 +55,9 @@ def initialize_database():
         if name not in existing:
             try: database.create_collection(name,**({'validator':SCHEMAS[name]} if name in SCHEMAS else {}))
             except CollectionInvalid: pass
+    database.incident_reports.create_index('expires_at', expireAfterSeconds=0, name='incident_report_ttl')
+    database.incident_reports.create_index([('segment_id',1),('direction',1),('expires_at',1)])
+    database.incident_reports.create_index([('user_id',1),('created_at',-1)])
     database.users.create_index('email', unique=True, name='unique_email')
     database.users.create_index('username', unique=True, partialFilterExpression={'username':{'$type':'string','$gt':''}}, name='unique_username')
     database.users.create_index('phone', unique=True, partialFilterExpression={'phone':{'$type':'string','$gt':''}}, name='unique_phone')

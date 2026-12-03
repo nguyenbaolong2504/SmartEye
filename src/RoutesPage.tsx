@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownUp, ArrowRight, Car, Bike, Navigation, Clock3, Route as RouteIcon, Bookmark, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { api,json } from './api';
 import RouteWeather from './RouteWeather';
+import RouteForecastPanel from './RouteForecastPanel';
 import { TrafficMap } from './TrafficMap';
 import AddressField from './AddressField';
 import { Notice,Spinner,DensityBadge,Empty,Modal } from './components';
@@ -68,6 +69,7 @@ export default function RoutesPage({places,segments,config,user,onLogin,preset,o
     </form>{error&&<Notice kind="error">{error}</Notice>}
     <div className="sidebar-foot"><Clock3 size={15}/> Thời gian di chuyển là ước tính, nên kiểm tra lại trước khi đi.</div></section>
     <div className="route-main"><TrafficMap places={places} segments={segments} routes={result?.routes||[]} selected={selected} onSelect={selectRoute} browserKey={config.maps_browser_key} provider={result?.provider||provider} origin={provider==='demo'?places.find(p=>p.node===origin):addressOrigin} destination={provider==='demo'?places.find(p=>p.node===destination):addressDestination} picking={picking} onPick={pickPoint} tileUrl={config.osm_tile_url}/>
+      <RouteForecastPanel segments={segments} user={user} onLogin={onLogin} dataMode={dataMode} tileUrl={config.osm_tile_url} routeIds={active?.segments.map(s=>s.id)||[]}/>
       {addressOrigin&&<RouteWeather lat={addressOrigin.lat} lng={addressOrigin.lng} name={addressOrigin.name} departure={departure}/>}
       {edited&&result&&<Notice>Thông số đã thay đổi. Bấm “Tìm tuyến tối ưu” để tính lại.</Notice>}
       {loading?<section className="card route-search-state" role="status" aria-live="polite"><Spinner/><h3>Đang tìm và so sánh các tuyến đường…</h3><p>Bạn có thể tiếp tục xem bản đồ trong lúc chờ kết quả.</p></section>:result?<><div className="result-heading"><h2>{result.routes.length} tuyến đường được so sánh</h2>{(!user||can(user,'favorites.add'))&&<button className="button small" onClick={()=>{if(!user){onLogin();return;}setSaveName(`${lastRequest?.origin.name} → ${lastRequest?.destination.name}`.slice(0,100));setSaveOpen(true);}}><Bookmark size={15}/>Lưu hành trình</button>}</div>

@@ -12,7 +12,7 @@ export type RoadGeometry=RoadProfile&{usable_area_m2:number;capacity_pcu:number;
 export type CameraPrediction={horizon_minutes:number;label:Density;congestion_label?:'FREE'|'SLOW'|'JAM';congestion_probability?:number;
   predicted_speed_kmh?:number;predicted_congestion_index?:number;predicted_travel_time_index?:number|null;free_flow_speed_kmh?:number;numeric_prediction_source?:string;
   congestion_probabilities?:Record<'FREE'|'SLOW'|'JAM',number>;
-  decision?:{state:'FREE'|'JAM';probability:number;threshold:number;eligible:boolean;video_pressure:number;weights:{model:number;monthly_history:number;current_video:number;conditions:number};evidence:{model_jam:number;monthly_jam:number;video_congestion:number;stopped_share:number|null;conditions:number}};
+  decision?:{queue_adjustment?:{floor:number;applied:boolean;support:number;seconds:number;horizon:number};state:'FREE'|'JAM';probability:number;threshold:number;eligible:boolean;video_pressure:number;weights:{model:number;monthly_history:number;current_video:number;conditions:number};evidence:{model_jam:number;monthly_jam:number;video_congestion:number;stopped_share:number|null;conditions:number}};
   history?:{lookback_days:number;matching_days:number;jam_days:number;slow_days?:number;free_days?:number;hour:string;is_demo:boolean;day_type?:string;same_day_type?:boolean;state_probabilities?:Record<'FREE'|'SLOW'|'JAM',number>|null}};
 export type CameraConditions={weather:{known:boolean;rain_mm?:number|null;visibility_km?:number|null;wind_kmh?:number|null;source:string;source_url?:string;at?:string|null;message?:string};
   road:{checked:boolean;accident?:boolean;roadwork?:boolean;obstruction?:boolean;flood?:boolean;wet_surface?:boolean;source:string;notice_count?:number;message?:string};
@@ -20,7 +20,7 @@ export type CameraConditions={weather:{known:boolean;rain_mm?:number|null;visibi
 export type CameraForecast={is_demo:boolean;reference_at?:string;message:string;probability_kind?:string;real_world_validated?:boolean;
   analysis_id?:string;scope?:'video'|'frames';basis?:DetectionFrame|null;road_geometry?:RoadGeometry|null;
   measurements?:VideoMeasurements;
-  summary?:{start_second:number;end_second:number;observed_seconds:number;frames:number;median_count:number;median_score:number;median_load_ratio?:number;motion_known:boolean;stopped_share?:number|null;representative_second:number;traffic_metrics?:TrafficMetrics}|null;
+  summary?:{assessment?:{state:string;quality:string;tracking_coverage:number;stopped_share:number|null;longest_queue_seconds:number;valid_seconds:number;stopped_trend:number|null;reasons:string[]};start_second:number;end_second:number;observed_seconds:number;frames:number;median_count:number;median_score:number;median_load_ratio?:number;motion_known:boolean;stopped_share?:number|null;representative_second:number;traffic_metrics?:TrafficMetrics}|null;
   evaluation?:Record<string,{test:{accuracy:number;samples:number};test_calibration_error:number;accuracy_target_met:boolean;speed?:{test_mae_kmh:number;persistence_mae_kmh:number;samples:number}}>;
   conditions?:CameraConditions;timeline:{second:number;predictions:CameraPrediction[]}[]};
 export type CameraAnalysisData={state:string;progress:number;message:string;is_demo:boolean;analysis_id?:string;samples?:DetectionFrame[];frames?:DetectionFrame[];fps?:number;roi?:number[];capacity?:number;duration_seconds?:number;high_threshold?:number;

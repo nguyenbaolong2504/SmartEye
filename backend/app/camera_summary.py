@@ -21,6 +21,12 @@ def summarize_video(result):
     movement=[row for row in window if row.get('motion_known') and row.get('stopped_share') is not None]
     sample['motion_known']=len(movement)>=max(1,len(window)*.3)
     sample['stopped_share']=sum(row['stopped_share'] for row in movement)/len(movement) if sample['motion_known'] else None
+    from .video_evidence import assess_video
+    assessment=assess_video(frames,end)
+    sample['video_assessment']=assessment
+    sample['queue_support']=assessment['queue_support']
+    sample['queue_observation_seconds']=assessment['observed_seconds']
+    sample['persistent_queue']=assessment['persistent_queue']
     if any(row.get('traffic_metrics') for row in window):
         from .traffic_metrics import quantities
         speed=[row['traffic_metrics']['avg_speed_kmh'] for row in window if row.get('traffic_metrics',{}).get('avg_speed_kmh') is not None]
@@ -46,5 +52,6 @@ def summarize_video(result):
     return sample,evidence,{'start_second':round(start,3),'end_second':round(end,3),
         'observed_seconds':round(end-start,3),'frames':len(window),'median_count':float(median(row['count'] for row in window)),
         'median_score':score,'median_load_ratio':sample.get('load_ratio'),'motion_known':sample['motion_known'],
+        'assessment':assessment,'persistent_queue':sample['persistent_queue'],'queue_support':sample['queue_support'],
         'stopped_share':sample['stopped_share'],'representative_second':basis['second'],
         'traffic_metrics':sample.get('traffic_metrics')}

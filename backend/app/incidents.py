@@ -13,6 +13,7 @@ from .business_common import (road, allowed_query, get_record, changed, event, l
                               serialize, period, position_on_road, NoteAction, Verification)
 from .business_models import Incident
 from .business_schemas import IncidentInput, IncidentEdit
+from .quick_incidents import IncidentReport, submit_report, active_reports, public_report
 from .config import DATA
 from .db import get_db, now, stamp
 from .security import can, check_permission, permit, traffic_member
@@ -65,7 +66,8 @@ def create(db,body,user,attachment=None):
 
 
 @router.post('/api/incidents',status_code=201)
-def submit(body:IncidentInput,user=Depends(permit('reports.add')),db=Depends(get_db)):
+def submit(body:IncidentInput | IncidentReport,user=Depends(permit('reports.add')),db=Depends(get_db)):
+    if isinstance(body, IncidentReport): return submit_report(db,body,user)
     return create(db,body,user)
 
 
@@ -97,6 +99,11 @@ def own_reports(user=Depends(permit('reports.view')),db=Depends(get_db),status:s
         if status not in ('pending','verifying','processing','resolved','rejected'):raise HTTPException(422,'Trạng thái phản ánh không hợp lệ.')
         query['status']=status
     return [incident_data(row,user) for row in db.find(Incident,query,sort=[('id',-1)],limit=200)]
+
+
+@router.get('/api/incidents/active')
+def quick_active(segment_id:int|None=Query(default=None,ge=1),db=Depends(get_db)):
+    return {'incidents':[public_report(r) for r in active_reports(db.database,[segment_id] if segment_id else None)]}
 
 
 @router.get('/api/incidents/{ident}')

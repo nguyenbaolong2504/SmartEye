@@ -56,7 +56,7 @@ export default function CameraAnalysis({view,forecastUrl,allowForecast}:{
   const jamPercent=p?Math.round(p.JAM*1000)/10:0;
   const clearPercent=Math.round((100-jamPercent)*10)/10;
   const finalState=p&&p.JAM>=.5?'JAM':'FREE';
-  const meetsThreshold=!!p&&Math.max(p.JAM,1-p.JAM)>=.8;
+  const meetsThreshold=!!p&&item?.decision?.eligible!==false&&Math.max(p.JAM,1-p.JAM)>=.8;
   const basis=result?.basis;
   const summary=result?.summary;
   const geometry=result?.road_geometry;
@@ -68,18 +68,20 @@ export default function CameraAnalysis({view,forecastUrl,allowForecast}:{
     <button type="button" className="button primary camera-analyze-button" disabled={busy||!data.analysis_id||!forecastUrl} onClick={()=>void analyze()}>{busy?<><Spinner/>Đang phân tích…</>:<>Phân tích<ArrowRight size={16}/></>}</button>
     {error&&<Notice kind="error">{error}</Notice>}
     {!result&&!error&&!busy&&<p className="camera-analysis-hint">Nhấn Phân tích để xem khả năng thông thoáng hoặc ùn tắc sau {horizon===60?'1 giờ':`${horizon} phút`}.</p>}
+    {summary?.assessment&&<div className="camera-result" aria-label="Hiện trạng quan sát trong video"><h4>Trong đoạn video</h4><p>{({QUEUED:'Hàng xe đứng hoặc nhích chậm kéo dài',SLOW:'Nhiều xe di chuyển chậm',MOVING:'Phần lớn xe theo dõi đang di chuyển',UNKNOWN:'Chưa đủ dữ liệu chuyển động'} as Record<string,string>)[summary.assessment.state]}</p><p className="micro">Theo dõi được khoảng {Math.round(summary.assessment.tracking_coverage*100)}% xe · Chất lượng {summary.assessment.quality==='low'?'thấp':'còn hạn chế'}. Đây là hiện trạng clip, không phải kết quả sau {horizon} phút.</p></div>}
     {result&&item&&p&&<div className={`camera-result ${meetsThreshold?finalState:'uncertain'}`} role="status" aria-live="polite">
       <div className="camera-result-kicker">Sau {horizon===60?'1 giờ':`${horizon} phút`}{result.reference_at&&<> · {new Date(new Date(result.reference_at).getTime()+horizon*60000).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit'})}</>}</div>
       <div className="camera-result-signal">{!meetsThreshold?<HelpCircle size={18}/>:finalState==='JAM'?<TriangleAlert size={18}/>:<CheckCircle2 size={18}/>}<span>Dự báo từ phân tích video</span></div>
       <h4>{finalState==='JAM'?'Khả năng ùn tắc':'Khả năng không ùn tắc'}</h4>
       <strong className="camera-result-percentage">{(finalState==='JAM'?jamPercent:clearPercent).toLocaleString('vi-VN')}%</strong>
-      {!meetsThreshold&&<p>Chưa đạt ngưỡng 80% của dự án. Đây là ước lượng, chưa đủ căn cứ để kết luận chắc chắn.</p>}
+      {!meetsThreshold&&<p>Điểm dự báo hoặc chất lượng quan sát chưa đạt điều kiện kết luận của dự án. Tỷ lệ chỉ là ước lượng.</p>}
       <button type="button" className="text-button camera-why" onClick={()=>setExplaining(true)}><HelpCircle size={15}/>Xem vì sao</button>
     </div>}
     <p className="camera-analysis-note">Bản chạy thử dùng XGBoost và lịch sử minh họa. Tỷ lệ là điểm ước lượng của kết quả đang hiển thị, chưa phải xác suất đã kiểm chứng thực tế.</p>
     {explaining&&result&&item&&p&&<Modal title={`Vì sao có kết quả sau ${horizon===60?'1 giờ':`${horizon} phút`}?`} onClose={()=>setExplaining(false)}>
       <div className="camera-forecast-explanation">
         <p>Điểm tính được: ùn tắc {jamPercent.toLocaleString('vi-VN')}%; không ùn tắc {clearPercent.toLocaleString('vi-VN')}%. Ngưỡng đánh dấu đủ căn cứ của dự án: 80%.</p>
+        {summary?.assessment&&<><h3>Chất lượng và chuyển động</h3><p>{summary.assessment.valid_seconds} khoảng một giây có đủ theo dõi; hàng chờ liên tiếp dài nhất {summary.assessment.longest_queue_seconds.toFixed(1)} giây. {summary.assessment.stopped_trend!=null&&('Tỷ lệ xe chậm thay đổi '+(summary.assessment.stopped_trend*100).toFixed(1)+' điểm % giữa đầu và cuối đoạn.')}</p><ul>{summary.assessment.reasons.map((reason,i)=><li key={i}>{reason}</li>)}</ul></>}
         <CameraProbabilityExplanation prediction={item} result={result}/>
         <p>Không ùn tắc = 100% − tỷ lệ ùn tắc, gồm cả di chuyển chậm nếu có. Hiển thị khả năng có điểm cao hơn cùng tỷ lệ tính được. Nếu chưa đạt 80% trước khi làm tròn, kèm ghi chú chưa đủ căn cứ; không nâng điểm để đạt ngưỡng. Tỷ lệ được làm tròn một chữ số thập phân. CI bên dưới là chỉ số độ trễ riêng.</p>
         <h3>Cách xác định mức độ giao thông</h3>
